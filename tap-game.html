@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TAP! 반응속도 게임</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap');
+
+:root {
+  --bg: #f0ede8;
+  --ink: #1a1208;
+  --accent: #e8380d;
+  --gold: #f5a623;
+  --green: #2dba5a;
+  --card: #fff;
+  --shadow: rgba(26,18,8,0.12);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+body {
+  background: var(--bg);
+  font-family: 'Noto Sans KR', sans-serif;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 배경 도트 패턴 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(26,18,8,0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+}
+
+.container {
+  width: 100%;
+  max-width: 400px;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+/* 스크린 */
+.screen { display: none; flex-direction: column; align-items: center; width: 100%; }
+.screen.active { display: flex; animation: slideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(30px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 홈 */
+.home-title {
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 72px;
+  color: var(--accent);
+  line-height: 1;
+  text-align: center;
+  text-shadow: 6px 6px 0 rgba(232,56,13,0.2);
+  letter-spacing: -2px;
+}
+
+.home-sub {
+  font-size: 14px;
+  color: var(--ink);
+  opacity: 0.5;
+  text-align: center;
+  margin: 8px 0 32px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* 버튼 */
+.btn {
+  width: 100%;
+  padding: 20px;
+  border: none;
+  border-radius: 4px;
+  font-size: 18px;
+  font-weight: 700;
+  font-family: 'Black Han Sans', sans-serif;
+  cursor: pointer;
+  transition: all 0.1s;
+  letter-spacing: 1px;
+  position: relative;
+}
+
+.btn:active { transform: translate(3px, 3px); box-shadow: none !important; }
+
+.btn-primary {
+  background: var(--accent);
+  color: white;
+  box-shadow: 5px 5px 0 rgba(232,56,13,0.3);
+  font-size: 22px;
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  margin-top: 12px;
+}
+
+/* 하이스코어 */
+.hi-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--ink);
+  color: var(--gold);
+  padding: 10px 20px;
+  border-radius: 4px;
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 16px;
+  margin-bottom: 24px;
+}
+
+/* 게임 화면 */
+.game-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.stat-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.stat-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  opacity: 0.4;
+  color: var(--ink);
+}
+
+.stat-value {
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 28px;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.stat-value.red { color: var(--accent); }
+.stat-value.gold { color: var(--gold); }
+
+/* 생명 */
+.lives {
+  display: flex;
+  gap: 4px;
+  font-size: 20px;
+}
+
+/* 메인 탭 영역 */
+.arena {
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  background: var(--card);
+  border-radius: 8px;
+  border: 2.5px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* 타겟 */
+.target {
+  position: absolute;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  transition: transform 0.1s;
+  cursor: pointer;
+  animation: targetAppear 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes targetAppear {
+  from { transform: scale(0) rotate(-30deg); }
+  to { transform: scale(1) rotate(0deg); }
+}
+
+.target:active { transform: scale(0.85); }
+
+/* 타겟 종류 */
+.target.good {
+  background: var(--accent);
+  box-shadow: 4px 4px 0 rgba(232,56,13,0.3);
+}
+
+.target.bonus {
+  background: var(--gold);
+  box-shadow: 4px 4px 0 rgba(245,166,35,0.3);
+  animation: targetAppear 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), bonusPulse 0.8s infinite alternate;
+}
+
+@keyframes bonusPulse {
+  from { box-shadow: 4px 4px 0 rgba(245,166,35,0.3); }
+  to { box-shadow: 4px 4px 0 rgba(245,166,35,0.3), 0 0 20px rgba(245,166,35,0.5); }
+}
+
+.target.bad {
+  background: var(--ink);
+  box-shadow: 4px 4px 0 rgba(26,18,8,0.3);
+}
+
+/* 콤보 표시 */
+.combo-display {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 13px;
+  letter-spacing: 1px;
+  opacity: 0;
+  transition: opacity 0.3s;
+  background: var(--ink);
+  color: var(--gold);
+  padding: 4px 10px;
+  border-radius: 3px;
+}
+
+.combo-display.show { opacity: 1; }
+
+/* 타이머 바 */
+.timer-bar-wrap {
+  width: 100%;
+  height: 8px;
+  background: rgba(26,18,8,0.1);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 16px;
+}
+
+.timer-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+  transition: width 0.1s linear;
+  transform-origin: left;
+}
+
+/* 팝업 점수 */
+.pop-score {
+  position: fixed;
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 24px;
+  pointer-events: none;
+  z-index: 999;
+  animation: popUp 0.7s forwards;
+}
+
+@keyframes popUp {
+  0% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-60px) scale(1.3); }
+}
+
+/* 레벨업 오버레이 */
+.levelup-overlay {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 6px;
+  animation: levelFlash 0.6s forwards;
+  z-index: 10;
+}
+
+@keyframes levelFlash {
+  0% { opacity: 0; transform: scale(0.8); }
+  30% { opacity: 1; transform: scale(1.02); }
+  80% { opacity: 1; }
+  100% { opacity: 0; pointer-events: none; }
+}
+
+.levelup-text {
+  font-family: 'Black Han Sans', sans-serif;
+  color: white;
+  font-size: 36px;
+}
+
+/* 결과 */
+.result-wrap {
+  width: 100%;
+  background: var(--card);
+  border: 2.5px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink);
+  border-radius: 8px;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.result-rank {
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 52px;
+  color: var(--accent);
+  text-shadow: 4px 4px 0 rgba(232,56,13,0.2);
+}
+
+.result-label {
+  font-size: 13px;
+  letter-spacing: 2px;
+  opacity: 0.4;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.result-score-big {
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 64px;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.result-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  margin: 16px 0;
+}
+
+.result-stat {
+  background: var(--bg);
+  border-radius: 4px;
+  padding: 10px;
+  text-align: center;
+}
+
+.result-stat-val {
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 20px;
+  color: var(--ink);
+}
+
+.result-stat-lbl {
+  font-size: 10px;
+  opacity: 0.45;
+  letter-spacing: 1px;
+}
+
+.new-record {
+  background: var(--gold);
+  color: var(--ink);
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 14px;
+  padding: 6px 16px;
+  border-radius: 3px;
+  letter-spacing: 1px;
+  animation: recordBounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes recordBounce {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+
+/* 미스 이펙트 */
+.arena.miss-flash {
+  animation: missFlash 0.25s ease;
+}
+
+@keyframes missFlash {
+  0% { border-color: var(--ink); background: var(--card); }
+  50% { border-color: #ff453a; background: rgba(255,69,58,0.08); }
+  100% { border-color: var(--ink); background: var(--card); }
+}
+
+/* 설명 화면 */
+.howto-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  background: var(--card);
+  padding: 14px 16px;
+  border-radius: 6px;
+  border: 2px solid rgba(26,18,8,0.08);
+  margin-bottom: 10px;
+}
+
+.howto-icon { font-size: 28px; flex-shrink: 0; }
+.howto-title { font-weight: 700; font-size: 15px; margin-bottom: 2px; }
+.howto-desc { font-size: 12px; opacity: 0.5; line-height: 1.4; }
+
+.divider { width: 100%; height: 2px; background: rgba(26,18,8,0.08); margin: 8px 0; }
+
+.section-title {
+  font-family: 'Black Han Sans', sans-serif;
+  font-size: 18px;
+  color: var(--ink);
+  align-self: flex-start;
+  margin-bottom: 8px;
+  opacity: 0.35;
+  letter-spacing: 2px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- 홈 -->
+  <div class="screen active" id="home">
+    <div class="home-title">TAP!</div>
+    <div class="home-sub">반응속도 게임</div>
+    <div class="hi-badge" id="hiBadge">🏆 최고기록: <span id="hiScore">0</span>점</div>
+    <button class="btn btn-primary" onclick="startGame()">시작하기 🎯</button>
+    <button class="btn btn-outline" onclick="showScreen('howto')">게임 방법</button>
+  </div>
+
+  <!-- 게임 방법 -->
+  <div class="screen" id="howto">
+    <div class="section-title">RULES</div>
+    <div class="howto-item">
+      <div class="howto-icon">🔴</div>
+      <div>
+        <div class="howto-title">빨간 원 = 탭!</div>
+        <div class="howto-desc">빨간 원이 사라지기 전에 눌러야 해. 놓치면 목숨 잃음</div>
+      </div>
+    </div>
+    <div class="howto-item">
+      <div class="howto-icon">⭐</div>
+      <div>
+        <div class="howto-title">황금 원 = 보너스!</div>
+        <div class="howto-desc">3배 점수! 잠깐만 나오니까 빠르게 눌러</div>
+      </div>
+    </div>
+    <div class="howto-item">
+      <div class="howto-icon">💀</div>
+      <div>
+        <div class="howto-title">검은 원 = 절대 누르지 마!</div>
+        <div class="howto-desc">누르면 바로 목숨 잃어. 꼭 피해야 함</div>
+      </div>
+    </div>
+    <div class="howto-item">
+      <div class="howto-icon">🔥</div>
+      <div>
+        <div class="howto-title">콤보로 점수 폭발</div>
+        <div class="howto-desc">연속으로 맞히면 콤보 x2, x3... 점수 배율 올라감</div>
+      </div>
+    </div>
+    <div class="howto-item">
+      <div class="howto-icon">❤️</div>
+      <div>
+        <div class="howto-title">목숨 3개</div>
+        <div class="howto-desc">놓치거나 나쁜 원 누르면 목숨 -1. 다 없어지면 끝!</div>
+      </div>
+    </div>
+    <button class="btn btn-primary" style="margin-top:12px" onclick="startGame()">바로 시작! 🚀</button>
+    <button class="btn btn-outline" onclick="showScreen('home')">뒤로</button>
+  </div>
+
+  <!-- 게임 -->
+  <div class="screen" id="game">
+    <div class="game-header">
+      <div class="stat-block">
+        <div class="stat-label">SCORE</div>
+        <div class="stat-value red" id="scoreVal">0</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">LEVEL</div>
+        <div class="stat-value" id="levelVal">1</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">COMBO</div>
+        <div class="stat-value gold" id="comboVal">x1</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">LIVES</div>
+        <div class="lives" id="livesVal">❤️❤️❤️</div>
+      </div>
+    </div>
+
+    <div class="arena" id="arena" onclick="handleArenaTap(event)">
+      <div class="combo-display" id="comboDisplay">COMBO!</div>
+    </div>
+
+    <div class="timer-bar-wrap">
+      <div class="timer-bar" id="timerBar" style="width:100%"></div>
+    </div>
+  </div>
+
+  <!-- 결과 -->
+  <div class="screen" id="result">
+    <div class="result-wrap">
+      <div class="result-rank" id="resultRank">S</div>
+      <div class="result-label" id="resultLabel">RANK</div>
+      <div class="result-score-big" id="resultScoreBig">0</div>
+      <div style="font-size:13px;opacity:0.4;letter-spacing:1px;">POINTS</div>
+      <div class="result-stats">
+        <div class="result-stat">
+          <div class="result-stat-val" id="rHit">0</div>
+          <div class="result-stat-lbl">HIT</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-val" id="rMiss">0</div>
+          <div class="result-stat-lbl">MISS</div>
+        </div>
+        <div class="result-stat">
+          <div class="result-stat-val" id="rLevel">1</div>
+          <div class="result-stat-lbl">LEVEL</div>
+        </div>
+      </div>
+      <div id="newRecord" style="display:none" class="new-record">🎉 신기록!</div>
+    </div>
+    <button class="btn btn-primary" style="margin-top:16px" onclick="startGame()">다시 하기 🔄</button>
+    <button class="btn btn-outline" onclick="showScreen('home')">처음으로</button>
+  </div>
+
+</div>
+
+<script>
+// 게임 상태
+let score = 0, lives = 3, combo = 0, level = 1;
+let hits = 0, misses = 0;
+let targets = [];
+let spawnTimer = null, gameActive = false;
+let targetDuration = 2000; // ms
+let spawnInterval = 1400;
+let maxTargets = 1;
+let levelProgress = 0;
+
+const LEVEL_THRESHOLDS = [0, 5, 12, 22, 35, 50, 70, 95, 125, 160];
+const TARGET_SIZE_BASE = 70;
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function startGame() {
+  score = 0; lives = 3; combo = 0; level = 1;
+  hits = 0; misses = 0; levelProgress = 0;
+  targets = [];
+  targetDuration = 2000;
+  spawnInterval = 1400;
+  maxTargets = 1;
+  gameActive = true;
+
+  document.getElementById('arena').innerHTML = '<div class="combo-display" id="comboDisplay">COMBO!</div>';
+  updateHUD();
+  showScreen('game');
+
+  clearTimeout(spawnTimer);
+  scheduleSpawn();
+}
+
+function scheduleSpawn() {
+  if (!gameActive) return;
+  const arena = document.getElementById('arena');
+  const count = Math.min(maxTargets, Math.floor(Math.random() * maxTargets) + 1);
+  for (let i = 0; i < count; i++) spawnTarget(arena);
+  spawnTimer = setTimeout(scheduleSpawn, spawnInterval);
+}
+
+function spawnTarget(arena) {
+  const arenW = arena.clientWidth;
+  const arenH = arena.clientHeight;
+  const size = Math.max(44, TARGET_SIZE_BASE - level * 3);
+
+  // 종류 결정
+  let type = 'good';
+  const r = Math.random();
+  if (r < 0.12) type = 'bad';
+  else if (r < 0.22) type = 'bonus';
+
+  const x = Math.random() * (arenW - size);
+  const y = Math.random() * (arenH - size);
+
+  const el = document.createElement('div');
+  el.className = `target ${type}`;
+  el.style.cssText = `width:${size}px;height:${size}px;left:${x}px;top:${y}px`;
+  el.textContent = type === 'good' ? '' : type === 'bonus' ? '⭐' : '💀';
+
+  const id = Date.now() + Math.random();
+  el.dataset.id = id;
+  el.dataset.type = type;
+
+  el.addEventListener('click', (e) => { e.stopPropagation(); handleTargetTap(el, id, type, e); });
+  el.addEventListener('touchstart', (e) => { e.stopPropagation(); e.preventDefault(); handleTargetTap(el, id, type, e.touches[0]); }, { passive: false });
+
+  arena.appendChild(el);
+
+  // 타이머 - 사라짐
+  const dur = type === 'bonus' ? targetDuration * 0.6 : targetDuration;
+  const timeout = setTimeout(() => {
+    if (!el.parentNode) return;
+    if (type === 'good' || type === 'bonus') {
+      missTarget();
+    }
+    el.remove();
+    targets = targets.filter(t => t.id !== id);
+  }, dur);
+
+  targets.push({ id, el, timeout });
+
+  // 타이머 바 (good 타겟만)
+  if (type === 'good') {
+    el.style.setProperty('--dur', dur + 'ms');
+  }
+}
+
+function handleTargetTap(el, id, type, e) {
+  if (!gameActive) return;
+  clearTimeout(targets.find(t => t.id == id)?.timeout);
+  targets = targets.filter(t => t.id != id);
+  el.remove();
+
+  const cx = e.clientX || (e.touches && e.touches[0].clientX);
+  const cy = e.clientY || (e.touches && e.touches[0].clientY);
+
+  if (type === 'bad') {
+    loseLife();
+    showPop('💀 -1', cx, cy, '#1a1208');
+    return;
+  }
+
+  combo++;
+  const mult = Math.min(combo, 8);
+  const pts = type === 'bonus' ? 30 * mult : 10 * mult;
+  score += pts;
+  hits++;
+  levelProgress++;
+
+  showPop(`+${pts}`, cx, cy, type === 'bonus' ? '#f5a623' : '#e8380d');
+  updateHUD();
+  checkLevelUp();
+}
+
+function handleArenaTap(e) {
+  if (!gameActive) return;
+  // 타겟 없는 곳 탭 = 미스
+  const clicked = e.target;
+  if (clicked.classList.contains('target')) return;
+  combo = 0;
+  updateHUD();
+}
+
+function missTarget() {
+  combo = 0;
+  misses++;
+  loseLife();
+}
+
+function loseLife() {
+  lives--;
+  updateHUD();
+  flashMiss();
+  if (lives <= 0) endGame();
+}
+
+function flashMiss() {
+  const arena = document.getElementById('arena');
+  arena.classList.remove('miss-flash');
+  void arena.offsetWidth;
+  arena.classList.add('miss-flash');
+  setTimeout(() => arena.classList.remove('miss-flash'), 300);
+}
+
+function checkLevelUp() {
+  const next = LEVEL_THRESHOLDS[level] || (level * 20);
+  if (levelProgress >= next) {
+    level++;
+    levelProgress = 0;
+    targetDuration = Math.max(700, targetDuration - 120);
+    spawnInterval = Math.max(600, spawnInterval - 100);
+    maxTargets = Math.min(3, 1 + Math.floor(level / 4));
+    showLevelUp();
+  }
+}
+
+function showLevelUp() {
+  clearTimeout(spawnTimer);
+  const arena = document.getElementById('arena');
+  // 기존 타겟 제거
+  document.querySelectorAll('.target').forEach(t => t.remove());
+  targets = [];
+
+  const ov = document.createElement('div');
+  ov.className = 'levelup-overlay';
+  ov.innerHTML = `<div class="levelup-text">LEVEL ${level}</div><div style="color:white;opacity:.8;font-size:14px;font-family:'Black Han Sans',sans-serif">SPEED UP!</div>`;
+  arena.appendChild(ov);
+
+  setTimeout(() => {
+    ov.remove();
+    if (gameActive) scheduleSpawn();
+  }, 900);
+}
+
+function updateHUD() {
+  document.getElementById('scoreVal').textContent = score;
+  document.getElementById('levelVal').textContent = level;
+  document.getElementById('comboVal').textContent = `x${Math.min(combo, 8)}`;
+
+  const hearts = ['', '❤️', '❤️❤️', '❤️❤️❤️'];
+  document.getElementById('livesVal').textContent = hearts[Math.max(0, lives)] || '';
+
+  const cd = document.getElementById('comboDisplay');
+  if (combo >= 3) {
+    cd.textContent = `🔥 COMBO x${Math.min(combo, 8)}`;
+    cd.classList.add('show');
+  } else {
+    cd.classList.remove('show');
+  }
+
+  // 하이스코어 표시
+  const hi = localStorage.getItem('tapHiScore') || 0;
+  document.getElementById('hiScore').textContent = hi;
+}
+
+function showPop(text, x, y, color) {
+  const el = document.createElement('div');
+  el.className = 'pop-score';
+  el.textContent = text;
+  el.style.cssText = `left:${x - 20}px;top:${y - 20}px;color:${color}`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 700);
+}
+
+function endGame() {
+  gameActive = false;
+  clearTimeout(spawnTimer);
+  document.querySelectorAll('.target').forEach(t => t.remove());
+
+  const hi = parseInt(localStorage.getItem('tapHiScore') || '0');
+  const isNew = score > hi;
+  if (isNew) localStorage.setItem('tapHiScore', score);
+
+  // 랭크
+  let rank, label;
+  const acc = hits / Math.max(1, hits + misses);
+  if (score >= 500) { rank = 'S'; label = '전설급 반응속도'; }
+  else if (score >= 300) { rank = 'A'; label = '고수 등장!'; }
+  else if (score >= 150) { rank = 'B'; label = '꽤 잘하는데?'; }
+  else if (score >= 70) { rank = 'C'; label = '연습이 필요해'; }
+  else { rank = 'D'; label = '다시 해봐...'; }
+
+  document.getElementById('resultRank').textContent = rank;
+  document.getElementById('resultLabel').textContent = label;
+  document.getElementById('resultScoreBig').textContent = score;
+  document.getElementById('rHit').textContent = hits;
+  document.getElementById('rMiss').textContent = misses;
+  document.getElementById('rLevel').textContent = level;
+  document.getElementById('newRecord').style.display = isNew ? 'block' : 'none';
+
+  showScreen('result');
+  document.getElementById('hiScore').textContent = Math.max(score, hi);
+}
+</script>
+</body>
+</html>
